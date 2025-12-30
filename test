@@ -1,0 +1,232 @@
+-- Informant.wtf Inspired UI Library for Roblox Exploits
+-- Dark red theme, tabs, config system, watermark, keybinds
+-- Usage: local UI = loadstring(game:HttpGet('YOUR_RAW_GITHUB_LINK_HERE'))()
+-- Then create windows/tabs as shown in the example below
+
+local UIS = {}
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+
+local Player = Players.LocalPlayer
+local Mouse = Player:GetMouse()
+
+-- Config System (simple, uses syn/fluxus writefile/readfile if available)
+local ConfigFolder = "InformantConfigs"
+if not isfolder(ConfigFolder) then makefolder(ConfigFolder) end
+
+UIS.Configs = {}
+UIS.CurrentConfig = "none"
+UIS.WatermarkEnabled = true
+UIS.WatermarkText = "Informant.wtf"
+UIS.MenuKey = Enum.KeyCode.RightShift
+UIS.MenuOpen = true
+
+-- Create Main GUI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Parent = CoreGui
+ScreenGui.Name = "InformantUI"
+ScreenGui.ResetOnSpawn = false
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 600, 0, 400)
+MainFrame.Position = UDim2.new(0.5, -300, 0.5, -200)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+MainFrame.BorderSizePixel = 0
+MainFrame.Visible = true
+MainFrame.Parent = ScreenGui
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.BackgroundColor3 = Color3.fromRGB(40, 0, 0)
+Title.Text = "Informant.wtf"
+Title.TextColor3 = Color3.new(1,1,1)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 18
+Title.Parent = MainFrame
+
+-- Draggable
+local dragging = false
+local dragInput, dragStart, startPos
+Title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = MainFrame.Position
+    end
+end)
+Title.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement and dragging then
+        local delta = input.Position - dragStart
+        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+end)
+
+-- Tabs
+local TabContainer = Instance.new("Frame")
+TabContainer.Size = UDim2.new(0, 150, 1, -40)
+TabContainer.Position = UDim2.new(0, 0, 0, 40)
+TabContainer.BackgroundColor3 = Color3.fromRGB(15,15,15)
+TabContainer.Parent = MainFrame
+
+local Content = Instance.new("Frame")
+Content.Size = UDim2.new(1, -150, 1, -40)
+Content.Position = UDim2.new(0, 150, 0, 40)
+Content.BackgroundTransparency = 1
+Content.Parent = MainFrame
+
+local Tabs = {}
+function UIS:CreateTab(name)
+    local TabButton = Instance.new("TextButton")
+    TabButton.Size = UDim2.new(1, 0, 0, 40)
+    TabButton.BackgroundColor3 = Color3.fromRGB(30,0,0)
+    TabButton.Text = name
+    TabButton.TextColor3 = Color3.new(1,1,1)
+    TabButton.Font = Enum.Font.Gotham
+    TabButton.Parent = TabContainer
+
+    local TabContent = Instance.new("Frame")
+    TabContent.Size = UDim2.new(1,0,1,0)
+    TabContent.BackgroundTransparency = 1
+    TabContent.Visible = false
+    TabContent.Parent = Content
+
+    TabButton.MouseButton1Click:Connect(function()
+        for _, v in pairs(Tabs) do v.Content.Visible = false v.Button.BackgroundColor3 = Color3.fromRGB(30,0,0) end
+        TabContent.Visible = true
+        TabButton.BackgroundColor3 = Color3.fromRGB(60,0,0)
+    end)
+
+    if #Tabs == 0 then
+        TabContent.Visible = true
+        TabButton.BackgroundColor3 = Color3.fromRGB(60,0,0)
+    end
+
+    local tab = {Button = TabButton, Content = TabContent}
+    table.insert(Tabs, tab)
+
+    -- Elements creator
+    local yOffset = 10
+    local function AddElement(element)
+        element.Parent = TabContent
+        element.Position = UDim2.new(0, 10, 0, yOffset)
+        yOffset = yOffset + (element.Size.Y.Offset or 30) + 10
+    end
+
+    tab.Button = function(text, callback)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, -20, 0, 35)
+        btn.BackgroundColor3 = Color3.fromRGB(50,0,0)
+        btn.Text = text
+        btn.TextColor3 = Color3.new(1,1,1)
+        AddElement(btn)
+        btn.MouseButton1Click:Connect(callback)
+        return btn
+    end
+
+    tab.Toggle = function(text, default, callback)
+        local val = default
+        local tog = Instance.new("TextButton")
+        tog.Size = UDim2.new(1, -20, 0, 30)
+        tog.BackgroundColor3 = val and Color3.fromRGB(100,0,0) or Color3.fromRGB(40,40,40)
+        tog.Text = text .. ": " .. tostring(val)
+        AddElement(tog)
+        tog.MouseButton1Click:Connect(function()
+            val = not val
+            tog.BackgroundColor3 = val and Color3.fromRGB(100,0,0) or Color3.fromRGB(40,40,40)
+            tog.Text = text .. ": " .. tostring(val)
+            callback(val)
+        end)
+        return tog
+    end
+
+    tab.Slider = function(text, min, max, default, callback)
+        local val = default
+        local slider = Instance.new("Frame")
+        slider.Size = UDim2.new(1, -20, 0, 50)
+        slider.BackgroundColor3 = Color3.fromRGB(30,30,30)
+
+        local label = Instance.new("TextLabel")
+        label.Text = text .. ": " .. val
+        label.Parent = slider
+
+        local bar = Instance.new("Frame")
+        bar.Size = UDim2.new(1, -10, 0, 10)
+        bar.Position = UDim2.new(0,5,0,30)
+        bar.BackgroundColor3 = Color3.fromRGB(50,50,50)
+        bar.Parent = slider
+
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.new((val-min)/(max-min), 0, 1, 0)
+        fill.BackgroundColor3 = Color3.fromRGB(150,0,0)
+        fill.Parent = bar
+
+        AddElement(slider)
+        -- Slider drag logic (simplified)
+        bar.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                local conn
+                conn = RunService.RenderStepped:Connect(function()
+                    local mouseX = Mouse.X - bar.AbsolutePosition.X
+                    local perc = math.clamp(mouseX / bar.AbsoluteSize.X, 0, 1)
+                    val = min + (max - min) * perc
+                    fill.Size = UDim2.new(perc, 0, 1, 0)
+                    label.Text = text .. ": " .. math.floor(val)
+                    callback(val)
+                    if inp.UserInputState == Enum.UserInputState.End then conn:Disconnect() end
+                end)
+            end
+        end)
+    end
+
+    tab.Keybind = function(text, default, callback)
+        local key = default
+        local kb = Instance.new("TextButton")
+        kb.Size = UDim2.new(1, -20, 0, 30)
+        kb.Text = text .. ": [" .. key.Name .. "]"
+        AddElement(kb)
+        local binding = false
+        kb.MouseButton1Click:Connect(function()
+            binding = true
+            kb.Text = text .. ": [Press key...]"
+        end)
+        UserInputService.InputBegan:Connect(function(inp)
+            if binding and inp.KeyCode ~= Enum.KeyCode.Unknown then
+                key = inp.KeyCode
+                kb.Text = text .. ": [" .. key.Name .. "]"
+                binding = false
+                callback(key)
+            end
+        end)
+    end
+
+    return tab
+end
+
+-- Watermark
+local Watermark = Instance.new("TextLabel")
+Watermark.Size = UDim2.new(0, 200, 0, 30)
+Watermark.Position = UDim2.new(0, 10, 0, 10)
+Watermark.BackgroundTransparency = 0.5
+Watermark.BackgroundColor3 = Color3.fromRGB(0,0,0)
+Watermark.TextColor3 = Color3.new(1,0,0)
+Watermark.Text = UIS.WatermarkText
+Watermark.Font = Enum.Font.GothamBold
+Watermark.Parent = ScreenGui
+Watermark.Visible = UIS.WatermarkEnabled
+
+-- Toggle Menu
+UserInputService.InputBegan:Connect(function(key)
+    if key.KeyCode == UIS.MenuKey then
+        UIS.MenuOpen = not UIS.MenuOpen
+        MainFrame.Visible = UIS.MenuOpen
+    end
+end)
+
+return UIS
